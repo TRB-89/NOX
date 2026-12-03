@@ -94,6 +94,7 @@ import re
 # CORS Configuration
 # Supports local development, custom domains, and Vercel preview/production domains
 default_origins = [
+    "https://nox-eight-red.vercel.app",
     "http://localhost:3000",
     "http://localhost:5173",
     "http://localhost:4173",
@@ -102,6 +103,8 @@ default_origins = [
     "http://127.0.0.1:4173",
     "http://localhost:8000",
     "http://127.0.0.1:8000",
+    "http://localhost:8001",
+    "http://127.0.0.1:8001",
     "http://[::1]:5173",
     "http://[::1]:3000",
 ]
@@ -114,8 +117,8 @@ if env_cors:
         if cleaned and cleaned not in origins:
             origins.append(cleaned)
 
-# Allow regex for all Vercel deployments (*.vercel.app) by default unless overridden
-cors_regex = os.getenv("CORS_ORIGIN_REGEX", r"^https://.*\.vercel\.app$")
+# Allow regex for Vercel deployments (*.vercel.app) and local loopback dev ports by default unless overridden
+cors_regex = os.getenv("CORS_ORIGIN_REGEX", r"^(https://.*\.vercel\.app|http://(localhost|127\.0\.0\.1|\[::1\]):\d+)$")
 if cors_regex:
     cors_regex = cors_regex.strip()
     # Normalize double-escaped dots or backslashes from YAML / environment injection
@@ -123,11 +126,15 @@ if cors_regex:
     cors_regex = cors_regex.replace("\\\\.", "\\.")
     cors_regex = cors_regex.replace("\\\\", "\\")
 
+allow_creds = True
+if "*" in origins:
+    allow_creds = False
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_origin_regex=cors_regex if cors_regex else None,
-    allow_credentials=True,
+    allow_credentials=allow_creds,
     allow_methods=["GET", "POST", "OPTIONS", "HEAD", "PUT", "DELETE", "PATCH"],
     allow_headers=["*"],
     expose_headers=["*"],
@@ -145,7 +152,7 @@ app.add_middleware(
 @app.head("/health", tags=["System Health"], include_in_schema=False)
 async def health_check_root(request: Request) -> HealthResponseSchema:
     """Lightweight root-level health check endpoint returning identical schema to /api/health."""
-    return await get_health(request)
+    return await get_health(request, require_ready=False)
 
 # Include API Routers
 app.include_router(health_router)

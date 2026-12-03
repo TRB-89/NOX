@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { api } from '../services/api';
-import { HealthStatus } from '../types';
+import { HealthStatus, SystemTelemetry } from '../types';
 import { LoadingState } from '../components/common/LoadingState';
 import { ErrorState } from '../components/common/ErrorState';
 import {
@@ -19,37 +19,85 @@ import {
 import { useBackend } from '../services/BackendContext';
 
 export const System: React.FC = () => {
-  const { baseUrl, setCustomBaseUrl, resetCustomBaseUrl, refreshKey, wakeUpBackend } = useBackend();
+  const { baseUrl, setCustomBaseUrl, resetCustomBaseUrl, refreshKey, isOnline, isDemoMode } = useBackend();
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [telemetry, setTelemetry] = useState<SystemTelemetry | null>(null);
+  const [telemetryStale, setTelemetryStale] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [pingTimeMs, setPingTimeMs] = useState<number | null>(null);
   const [customUrlInput, setCustomUrlInput] = useState<string>(baseUrl);
   const [configSuccessMsg, setConfigSuccessMsg] = useState<string | null>(null);
+  const pollingRef = useRef<boolean>(false);
 
-  const fetchHealth = async () => {
+  const formatUptime = (seconds: number | null | undefined) => {
+    if (seconds == null) return 'N/A';
+    const d = Math.floor(seconds / 86400);
+    const h = Math.floor((seconds % 86400) / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    if (d > 0) return `${d}d ${h}h ${m}m`;
+    if (h > 0) return `${h}h ${m}m ${s}s`;
+    return `${m}m ${s}s`;
+  };
+
+  const fetchTelemetryOnly = useCallback(async () => {
+    if (pollingRef.current || typeof api.getSystemTelemetry !== 'function' || isDemoMode) return;
+    pollingRef.current = true;
+    try {
+      const t = await api.getSystemTelemetry();
+      setTelemetry(t);
+      setTelemetryStale(false);
+    } catch {
+      setTelemetryStale(true);
+    } finally {
+      pollingRef.current = false;
+    }
+  }, [isDemoMode]);
+
+  const fetchHealth = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     const start = performance.now();
     try {
-      const data = await api.getHealth();
+      const [data, tel] = await Promise.all([
+        api.getHealth(),
+        typeof api.getSystemTelemetry === 'function' && !isDemoMode
+          ? api.getSystemTelemetry().catch(() => null)
+          : Promise.resolve(null),
+      ]);
       const end = performance.now();
       setHealth(data);
+      if (tel) {
+        setTelemetry(tel);
+        setTelemetryStale(false);
+      } else if (!isDemoMode) {
+        setTelemetryStale(true);
+      }
       setPingTimeMs(Math.round(end - start));
     } catch (err: any) {
       setError(err.message || 'FastAPI system health query failed.');
       setHealth(null);
+      setTelemetryStale(true);
       setPingTimeMs(null);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [isDemoMode]);
 
   useEffect(() => {
     fetchHealth();
     const resolved = typeof api?.getBaseUrl === 'function' ? api.getBaseUrl() : 'http://127.0.0.1:8000';
     setCustomUrlInput(resolved);
-  }, [refreshKey]);
+
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchTelemetryOnly();
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [refreshKey, fetchHealth, fetchTelemetryOnly]);
 
   const handleApplyCustomUrl = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,7 +204,7 @@ export const System: React.FC = () => {
             <div className="p-3 bg-surface-elevated border border-border">
               <span className="text-[10px] text-muted uppercase block">DECISION THRESHOLD</span>
               <span className="text-sm font-bold text-chrome">
-                {health?.threshold !== null ? health?.threshold : 'N/A'}
+                {health?.threshold != null ? health.threshold : 'N/A'}
               </span>
             </div>
 
@@ -165,6 +213,90 @@ export const System: React.FC = () => {
               <span className="text-sm font-bold text-chrome uppercase">
                 {health?.device || 'N/A'}
               </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Live Host & Runtime Telemetry */}
+      <div className="border-industrial bg-surface p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-border">
+          <div className="flex items-center gap-2">
+            <Activity className={`w-4 h-4 ${telemetryStale || !isOnline ? 'text-amber-400' : 'text-accent'}`} />
+            <h3 className="font-display text-sm font-bold uppercase tracking-tight text-chrome">
+              LIVE HOST TELEMETRY (5S POLL)
+            </h3>
+            {(telemetryStale || !isOnline) && telemetry && (
+              <span className="px-2 py-0.5 text-[10px] font-mono border border-amber-500/60 bg-amber-500/10 text-amber-400 uppercase font-bold">
+                STALE TELEMETRY
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-[10px] uppercase border border-border px-2 py-0.5 text-muted">
+            {telemetry
+              ? telemetry.host_scope === 'remote_server'
+                ? `REMOTE SERVER (${telemetry.environment.hostname})`
+                : `LOCAL HOST (${telemetry.environment.hostname})`
+              : 'SENSOR STANDBY'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-xs">
+          <div className="p-3 bg-surface-elevated border border-border">
+            <span className="text-[10px] text-muted uppercase block">CPU UTILIZATION</span>
+            <span className="text-sm font-bold text-chrome">
+              {telemetry?.cpu_percent != null ? `${telemetry.cpu_percent}%` : 'N/A'}
+            </span>
+            <span className="text-[10px] text-muted block mt-0.5">
+              {telemetry?.cpu_count != null ? `${telemetry.cpu_count} logical cores` : 'Cores unknown'}
+            </span>
+          </div>
+
+          <div className="p-3 bg-surface-elevated border border-border">
+            <span className="text-[10px] text-muted uppercase block">RAM UTILIZATION</span>
+            <span className="text-sm font-bold text-chrome">
+              {telemetry?.ram_percent != null ? `${telemetry.ram_percent}%` : 'N/A'}
+            </span>
+            <span className="text-[10px] text-muted block mt-0.5">
+              {telemetry?.ram_used_mb != null && telemetry?.ram_total_mb != null
+                ? `${Math.round(telemetry.ram_used_mb)} / ${Math.round(telemetry.ram_total_mb)} MB`
+                : 'Memory sensor N/A'}
+            </span>
+          </div>
+
+          <div className="p-3 bg-surface-elevated border border-border">
+            <span className="text-[10px] text-muted uppercase block">DISK UTILIZATION</span>
+            <span className="text-sm font-bold text-chrome">
+              {telemetry?.disk_percent != null ? `${telemetry.disk_percent}%` : 'N/A'}
+            </span>
+            <span className="text-[10px] text-muted block mt-0.5">
+              {telemetry?.disk_used_gb != null && telemetry?.disk_total_gb != null
+                ? `${telemetry.disk_used_gb} / ${telemetry.disk_total_gb} GB`
+                : 'Disk sensor N/A'}
+            </span>
+          </div>
+
+          <div className="p-3 bg-surface-elevated border border-border">
+            <span className="text-[10px] text-muted uppercase block">UPTIME (OS / API)</span>
+            <span className="text-sm font-bold text-chrome">
+              {formatUptime(telemetry?.system_uptime_seconds)}
+            </span>
+            <span className="text-[10px] text-muted block mt-0.5">
+              API: {formatUptime(telemetry?.process_uptime_seconds)}
+            </span>
+          </div>
+        </div>
+
+        {telemetry && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono text-[11px] text-muted pt-1">
+            <div>
+              OS: <span className="text-chrome">{telemetry.environment.os} {telemetry.environment.os_release} ({telemetry.environment.architecture})</span>
+            </div>
+            <div>
+              RUNTIME: <span className="text-chrome">Python {telemetry.environment.python_version}</span>
+            </div>
+            <div>
+              GPU: <span className="text-chrome">{telemetry.gpu.available ? `${telemetry.gpu.name} (${telemetry.gpu.device_count})` : 'None (CPU Mode)'}</span>
             </div>
           </div>
         )}
@@ -187,7 +319,9 @@ export const System: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
           <div className="p-3 bg-surface-elevated border border-border space-y-2">
             <span className="text-[10px] text-muted uppercase block">RESOLVED TARGET BACKEND URL</span>
-            <span className="text-chrome font-bold block break-all">{baseUrl}</span>
+            <span className="text-chrome font-bold block break-all">
+              {baseUrl || '(Same-origin /api — configure VITE_API_BASE_URL or override below)'}
+            </span>
             <span className="text-[10px] text-muted block">
               Probing: <code>{baseUrl}/health</code> and <code>{baseUrl}/api/health</code>
             </span>
@@ -196,7 +330,7 @@ export const System: React.FC = () => {
           <div className="p-3 bg-surface-elevated border border-border space-y-2">
             <span className="text-[10px] text-muted uppercase block">BUILD-TIME VITE_API_BASE_URL</span>
             <span className="text-chrome font-bold block">
-              {(import.meta.env.VITE_API_BASE_URL as string) || '(Not defined — using safe cloud fallback)'}
+              {(import.meta.env.VITE_API_BASE_URL as string) || '(Not defined — using same-origin /api)'}
             </span>
             <span className="text-[10px] text-muted block">
               Client Mode: {import.meta.env.DEV ? 'Local Development' : 'Production Build'}
@@ -218,7 +352,7 @@ export const System: React.FC = () => {
               type="text"
               value={customUrlInput}
               onChange={(e) => setCustomUrlInput(e.target.value)}
-              placeholder="https://your-custom-backend.onrender.com"
+              placeholder="https://your-backend-api.example.com"
               className="w-full bg-transparent text-chrome font-mono text-xs focus:outline-none"
             />
           </div>

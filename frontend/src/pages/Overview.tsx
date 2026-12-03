@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Database, ShieldAlert, ShieldCheck, Flame, ArrowRight, RefreshCw, Cpu } from 'lucide-react';
 import { api } from '../services/api';
@@ -13,14 +13,14 @@ import { useBackend } from '../services/BackendContext';
 
 export const Overview: React.FC = () => {
   const navigate = useNavigate();
-  const { refreshKey, retryConnection, isChecking } = useBackend();
+  const { refreshKey, retryConnection, isChecking, isOnline, isDemoMode } = useBackend();
   const [stats, setStats] = useState<TelemetryStats | null>(null);
   const [recentEvents, setRecentEvents] = useState<DetectionEvent[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchDashboardData = async () => {
-    setIsLoading(true);
+  const fetchDashboardData = useCallback(async (silent: boolean = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const [statsRes, historyRes] = await Promise.all([
@@ -30,15 +30,27 @@ export const Overview: React.FC = () => {
       setStats(statsRes);
       setRecentEvents(historyRes);
     } catch (err: any) {
-      setError(err.message || 'Failed to load telemetry overview.');
+      if (!silent) {
+        setError(err.message || 'Failed to load telemetry overview.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchDashboardData();
-  }, [refreshKey]);
+    fetchDashboardData(false);
+  }, [refreshKey, fetchDashboardData]);
+
+  useEffect(() => {
+    if (!isOnline || isDemoMode) return;
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchDashboardData(true);
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [isOnline, isDemoMode, fetchDashboardData]);
 
   const handleRetry = async () => {
     await retryConnection();

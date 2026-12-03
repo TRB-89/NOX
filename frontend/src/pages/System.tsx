@@ -228,7 +228,7 @@ export const System: React.FC = () => {
             </h3>
             {(telemetryStale || !isOnline) && telemetry && (
               <span className="px-2 py-0.5 text-[10px] font-mono border border-amber-500/60 bg-amber-500/10 text-amber-400 uppercase font-bold">
-                STALE — DISCONNECTED
+                STALE TELEMETRY
               </span>
             )}
           </div>

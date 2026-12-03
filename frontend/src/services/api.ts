@@ -281,6 +281,14 @@ export class ApiService {
   }
 
   isLocalhost(): boolean {
+    if (!this.baseUrl) {
+      return (
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1' ||
+          window.location.hostname === '[::1]')
+      );
+    }
     return (
       this.baseUrl.includes('127.0.0.1') ||
       this.baseUrl.includes('localhost') ||
@@ -342,6 +350,13 @@ export class ApiService {
         throw new Error(errorMessage);
       }
 
+      const contentType = response.headers?.get?.('content-type') || '';
+      if (contentType && !contentType.includes('application/json')) {
+        throw new Error(
+          `Unexpected non-JSON response (${contentType}) from ${url}. Static deployment requires VITE_API_BASE_URL to point to a live NØX FastAPI backend.`
+        );
+      }
+
       return (await response.json()) as T;
     } catch (err: any) {
       clearTimeout(timeoutId);
@@ -401,11 +416,17 @@ export class ApiService {
     if (this.demoMode) {
       return new Promise((resolve) => setTimeout(() => resolve(DEMO_FIXTURES.health), 100));
     }
+    const validateHealth = (data: HealthStatus): HealthStatus => {
+      if (!data || typeof data.status !== 'string' || typeof data.model_loaded !== 'boolean') {
+        throw new Error('Invalid health payload received from backend.');
+      }
+      return data;
+    };
     try {
-      return await this.request<HealthStatus>('/api/health', { timeoutMs });
+      return validateHealth(await this.request<HealthStatus>('/api/health', { timeoutMs }));
     } catch (primaryErr) {
       try {
-        return await this.request<HealthStatus>('/health', { timeoutMs });
+        return validateHealth(await this.request<HealthStatus>('/health', { timeoutMs }));
       } catch {
         throw primaryErr;
       }

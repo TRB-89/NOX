@@ -10,6 +10,7 @@ import { BackendProvider } from '../services/BackendContext';
 vi.mock('../services/api', () => ({
   api: {
     getHealth: vi.fn(),
+    isLocalhost: vi.fn(() => true),
   },
 }));
 
@@ -42,7 +43,7 @@ describe('Navigation & Layout Components', () => {
     expect(screen.getByText(/Detection History/i)).toBeInTheDocument();
     expect(screen.getByText(/System Information/i)).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText(/ONLINE/i)).toBeInTheDocument();
+      expect(screen.getByText(/LOCAL ENGINE CONNECTED/i)).toBeInTheDocument();
     });
   });
 
@@ -61,7 +62,7 @@ describe('Navigation & Layout Components', () => {
     expect(screen.getByText('Live Neural Intrusion Telemetry & System Status')).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText(/ONLINE/i)).toBeInTheDocument();
+      expect(screen.getByText(/LOCAL ENGINE CONNECTED/i)).toBeInTheDocument();
     });
   });
 

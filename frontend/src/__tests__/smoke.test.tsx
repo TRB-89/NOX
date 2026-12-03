@@ -163,5 +163,17 @@ describe('Frontend API Client Smoke & Integration Tests', () => {
     expect(resHealth.readiness).toBe(true);
     expect(resHealth.modules.nox.model_loaded).toBe(true);
   });
+
+  it('rejects non-JSON HTML responses from static SPA rewrites so static deployments never report operational', async () => {
+    const staticApi = new ApiService('');
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: (name: string) => (name.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null) },
+      json: async () => ({}),
+    }) as any;
+
+    await expect(staticApi.getHealth()).rejects.toThrow(/Unexpected non-JSON response/i);
+  });
 });
 

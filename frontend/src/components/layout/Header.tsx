@@ -14,6 +14,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onOpenMobileNav
   const {
     health,
     isOnline,
+    isLocalEngine,
     isChecking,
     isColdStarting,
     isDemoMode,
@@ -132,14 +133,16 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onOpenMobileNav
             />
             <span className="text-[11px] text-chrome font-semibold uppercase hidden sm:inline">
               {isDemoMode
-                ? 'DEMO'
+                ? 'DEMO MODE'
                 : isColdStarting
                 ? `WAKING UP (${coldStartAttempt}/5)`
                 : isChecking
                 ? 'PROBING...'
                 : isOnline
-                ? 'ONLINE'
-                : 'OFFLINE'}
+                ? isLocalEngine
+                  ? 'LOCAL ENGINE CONNECTED'
+                  : 'REMOTE ENGINE CONNECTED'
+                : 'ENGINE OFFLINE'}
             </span>
           </button>
 

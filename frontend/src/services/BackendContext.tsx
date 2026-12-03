@@ -5,6 +5,7 @@ import { HealthStatus } from '../types';
 export interface BackendContextValue {
   health: HealthStatus | null;
   isOnline: boolean;
+  isLocalEngine: boolean;
   isChecking: boolean;
   isColdStarting: boolean;
   isDemoMode: boolean;
@@ -227,10 +228,15 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const isOnline = Boolean(
     (health?.status === 'ready' && health?.model_loaded === true) || isDemoMode
   );
+  const isLocalEngine =
+    typeof api?.isLocalhost === 'function'
+      ? api.isLocalhost()
+      : baseUrl.includes('127.0.0.1') || baseUrl.includes('localhost') || baseUrl.includes('[::1]');
 
   const value: BackendContextValue = {
     health,
     isOnline,
+    isLocalEngine,
     isChecking,
     isColdStarting,
     isDemoMode,
@@ -259,6 +265,7 @@ export const useBackend = (): BackendContextValue => {
     return {
       health: null,
       isOnline: false,
+      isLocalEngine: false,
       isChecking: false,
       isColdStarting: false,
       isDemoMode: false,

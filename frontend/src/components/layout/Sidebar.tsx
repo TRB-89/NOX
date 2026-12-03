@@ -17,7 +17,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
-  const { health, isOnline } = useBackend();
+  const { health, isOnline, isLocalEngine, isDemoMode } = useBackend();
 
   const navItems = [
     { num: '01', label: 'Overview', to: '/', icon: Activity },
@@ -111,7 +111,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 }`}
               />
               <span className="font-mono text-[10px] text-chrome uppercase">
-                {isOnline ? 'ONLINE' : 'OFFLINE'}
+                {isDemoMode
+                  ? 'DEMO MODE'
+                  : isOnline
+                  ? isLocalEngine
+                    ? 'LOCAL ENGINE CONNECTED'
+                    : 'REMOTE ENGINE CONNECTED'
+                  : 'ENGINE OFFLINE'}
               </span>
             </div>
           </div>

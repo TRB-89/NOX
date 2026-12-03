@@ -174,16 +174,16 @@ export function resolveApiBaseUrl(): string {
     // Guard: If deployed on a public cloud (e.g. *.vercel.app), localhost is unreachable
     if (isCloudHost && isEnvLocal) {
       console.warn(
-        `[NØX Configuration Warning] VITE_API_BASE_URL points to local address "${cleaned}", which cannot be reached from cloud deployment. Defaulting to production backend.`
+        `[NØX Configuration Warning] VITE_API_BASE_URL points to local address "${cleaned}", which cannot be reached from cloud deployment. Falling back to same-origin relative /api.`
       );
-      return 'https://nox-neural-backend.onrender.com';
+      return '';
     }
     return cleaned;
   }
 
   // 3. Fallbacks when VITE_API_BASE_URL is not set:
   if (isCloudHost) {
-    return 'https://nox-neural-backend.onrender.com';
+    return '';
   }
 
   // Local development / local production preview default to port 8000

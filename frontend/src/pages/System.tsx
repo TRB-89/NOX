@@ -319,7 +319,9 @@ export const System: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
           <div className="p-3 bg-surface-elevated border border-border space-y-2">
             <span className="text-[10px] text-muted uppercase block">RESOLVED TARGET BACKEND URL</span>
-            <span className="text-chrome font-bold block break-all">{baseUrl}</span>
+            <span className="text-chrome font-bold block break-all">
+              {baseUrl || '(Same-origin /api — configure VITE_API_BASE_URL or override below)'}
+            </span>
             <span className="text-[10px] text-muted block">
               Probing: <code>{baseUrl}/health</code> and <code>{baseUrl}/api/health</code>
             </span>
@@ -328,7 +330,7 @@ export const System: React.FC = () => {
           <div className="p-3 bg-surface-elevated border border-border space-y-2">
             <span className="text-[10px] text-muted uppercase block">BUILD-TIME VITE_API_BASE_URL</span>
             <span className="text-chrome font-bold block">
-              {(import.meta.env.VITE_API_BASE_URL as string) || '(Not defined — using safe cloud fallback)'}
+              {(import.meta.env.VITE_API_BASE_URL as string) || '(Not defined — using same-origin /api)'}
             </span>
             <span className="text-[10px] text-muted block">
               Client Mode: {import.meta.env.DEV ? 'Local Development' : 'Production Build'}
@@ -350,7 +352,7 @@ export const System: React.FC = () => {
               type="text"
               value={customUrlInput}
               onChange={(e) => setCustomUrlInput(e.target.value)}
-              placeholder="https://your-custom-backend.onrender.com"
+              placeholder="https://your-backend-api.example.com"
               className="w-full bg-transparent text-chrome font-mono text-xs focus:outline-none"
             />
           </div>

@@ -26,7 +26,8 @@ describe('Frontend Connectivity & Environment Resolution', () => {
     const resolved = resolveApiBaseUrl();
     expect(resolved).not.toContain('localhost');
     expect(resolved).not.toContain('127.0.0.1');
-    expect(resolved).toBe('https://nox-neural-backend.onrender.com');
+    expect(resolved).not.toContain('onrender.com');
+    expect(resolved).toBe('');
 
     Object.defineProperty(window, 'location', {
       writable: true,
@@ -47,9 +48,9 @@ describe('Frontend Connectivity & Environment Resolution', () => {
       },
     });
 
-    localStorage.setItem('nox_api_base_url', 'http://my-backend.onrender.com');
+    localStorage.setItem('nox_api_base_url', 'http://api.nox-ids.example.com');
     const resolved = resolveApiBaseUrl();
-    expect(resolved).toBe('https://my-backend.onrender.com');
+    expect(resolved).toBe('https://api.nox-ids.example.com');
 
     Object.defineProperty(window, 'location', {
       writable: true,

@@ -117,8 +117,8 @@ if env_cors:
         if cleaned and cleaned not in origins:
             origins.append(cleaned)
 
-# Allow regex for all Vercel deployments (*.vercel.app) by default unless overridden
-cors_regex = os.getenv("CORS_ORIGIN_REGEX", r"^https://.*\.vercel\.app$")
+# Allow regex for Vercel deployments (*.vercel.app) and local loopback dev ports by default unless overridden
+cors_regex = os.getenv("CORS_ORIGIN_REGEX", r"^(https://.*\.vercel\.app|http://(localhost|127\.0\.0\.1|\[::1\]):\d+)$")
 if cors_regex:
     cors_regex = cors_regex.strip()
     # Normalize double-escaped dots or backslashes from YAML / environment injection

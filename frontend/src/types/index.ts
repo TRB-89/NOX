@@ -1,5 +1,5 @@
 /**
- * Type definitions matching NØX FastAPI backend schemas.
+ * Type definitions matching NØX and Resurrection AI FastAPI backend schemas.
  */
 
 export interface HealthStatus {
@@ -8,6 +8,26 @@ export interface HealthStatus {
   model_version: string;
   threshold: number | null;
   device: string | null;
+  is_demo?: boolean;
+}
+
+export interface ResurrectionHealthStatus {
+  status: 'ready' | 'degraded' | 'uninitialized';
+  system: string;
+  version: string;
+  process_health: string;
+  readiness: boolean;
+  environment: string;
+  timestamp: string;
+  modules: Record<
+    string,
+    {
+      status: string;
+      model_loaded: boolean | null;
+      endpoint?: string;
+      details?: Record<string, any>;
+    }
+  >;
 }
 
 export interface TelemetryStats {
@@ -77,6 +97,41 @@ export interface FlowRecord {
   sload?: number;
   dload?: number;
   [key: string]: any;
+}
+
+export interface SystemTelemetry {
+  timestamp: string;
+  host_scope: 'local_host' | 'remote_server';
+  environment: {
+    os: string;
+    os_release: string;
+    architecture: string;
+    python_version: string;
+    hostname: string;
+  };
+  cpu_percent: number | null;
+  cpu_count: number | null;
+  ram_total_mb: number | null;
+  ram_used_mb: number | null;
+  ram_percent: number | null;
+  disk_total_gb: number | null;
+  disk_used_gb: number | null;
+  disk_percent: number | null;
+  system_uptime_seconds: number | null;
+  process_uptime_seconds: number;
+  gpu: {
+    available: boolean;
+    device_count: number;
+    name: string | null;
+  };
+  ids_engine: {
+    status: 'ready' | 'uninitialized';
+    model_loaded: boolean;
+    model_version: string;
+    threshold: number | null;
+    device: string | null;
+    total_events_logged: number | null;
+  };
 }
 
 export interface ModelEvaluationMetrics {

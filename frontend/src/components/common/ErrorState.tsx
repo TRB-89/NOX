@@ -1,6 +1,7 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw, Server, WifiOff } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Server, Play } from 'lucide-react';
 import { api } from '../../services/api';
+import { useBackend } from '../../services/BackendContext';
 
 interface ErrorStateProps {
   title?: string;
@@ -15,6 +16,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   onRetry,
   isRetrying = false,
 }) => {
+  const { setIsConnectModalOpen, setDemoMode } = useBackend();
   const currentBaseUrl = typeof api?.getBaseUrl === 'function' ? api.getBaseUrl() : 'http://127.0.0.1:8000';
   const isLocal = typeof api?.isLocalhost === 'function' ? api.isLocalhost() : true;
 
@@ -56,16 +58,33 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
         )}
       </div>
 
-      {onRetry && (
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        {onRetry && (
+          <button
+            onClick={onRetry}
+            disabled={isRetrying}
+            className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs font-mono uppercase tracking-wider font-semibold transition-colors duration-200 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
+            <span>{isRetrying ? 'RECONNECTING...' : 'RETRY CONNECTION'}</span>
+          </button>
+        )}
         <button
-          onClick={onRetry}
-          disabled={isRetrying}
-          className="mt-6 flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs font-mono uppercase tracking-wider font-semibold transition-colors duration-200 cursor-pointer"
+          onClick={() => setDemoMode(true)}
+          className="flex items-center gap-2 px-4 py-2.5 border border-amber-500/60 hover:bg-amber-500/10 text-amber-400 text-xs font-mono uppercase tracking-wider font-semibold transition-colors duration-200 cursor-pointer"
+          title="Preview dashboard features with benchmark test fixtures"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
-          <span>{isRetrying ? 'RECONNECTING...' : 'RETRY CONNECTION'}</span>
+          <Play className="w-3.5 h-3.5 text-amber-400" />
+          <span>ENTER DEMO MODE</span>
         </button>
-      )}
+        <button
+          onClick={() => setIsConnectModalOpen(true)}
+          className="flex items-center gap-2 px-4 py-2.5 border border-border hover:border-chrome text-chrome text-xs font-mono uppercase tracking-wider font-semibold transition-colors duration-200 cursor-pointer"
+        >
+          <Server className="w-3.5 h-3.5 text-accent" />
+          <span>CONFIGURE BACKEND URL</span>
+        </button>
+      </div>
     </div>
   );
 };

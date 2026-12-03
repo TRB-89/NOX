@@ -137,3 +137,38 @@ This guide documents the end-to-end cloud deployment procedure for the **NØX �
 4. **Verify Route Refreshing (SPA Routing):**
    - Navigate to `/history` or `/system` and press `F5` / Refresh.
    - The page should reload seamlessly without returning a 404 error (handled by `vercel.json`).
+
+---
+
+## 5. Troubleshooting: "Cannot Connect Backend in Vercel"
+
+If your Vercel deployment displays **[BACKEND OFFLINE]**, check the top 5 common causes:
+
+### 1. Did you trigger a Redeploy after adding `VITE_API_BASE_URL`? (Most Common!)
+Vite is a static frontend bundler. It injects `import.meta.env.VITE_API_BASE_URL` into JavaScript files **at build time**.
+- If you added `VITE_API_BASE_URL` in **Vercel Settings → Environment Variables** *after* your initial deployment, existing deployments do **NOT** update automatically.
+- **Fix:** Go to Vercel Dashboard → Your Project → **Deployments** tab → Click **...** next to your latest deployment → Click **Redeploy**.
+
+### 2. Is your backend URL using `http://` instead of `https://`?
+Vercel is served strictly over secure HTTPS. If your backend URL is `http://...`, modern browsers block every request with:
+`Mixed Content: The page was loaded over HTTPS, but requested an insecure resource...`
+- **Fix:** Ensure `VITE_API_BASE_URL` begins with `https://`.
+
+### 3. Did you include `/api` or a trailing slash in the URL?
+The frontend API client automatically prefixes API endpoints with `/api/` (e.g., `/api/health`, `/api/detect`).
+- **Incorrect:** `https://your-backend.onrender.com/api` or `https://your-backend.onrender.com/`
+- **Correct:** `https://your-backend.onrender.com`
+
+### 4. Is the Render Free Tier backend asleep?
+Render spins down free tier instances after 15 minutes of inactivity. When you visit the site again, the initial container boot takes **60–90 seconds**.
+- Click the **"WAKE UP"** button in the top banner. The frontend will ping the backend in a gentle polling loop and automatically transition to **ONLINE** once the PyTorch model finishes loading into memory.
+
+### 5. Can FastAPI + PyTorch run directly on Vercel as a Serverless Function?
+No. Vercel Serverless Functions have a strict maximum size limit of 250 MB uncompressed. PyTorch and standard scientific computing packages (pandas, scikit-learn, numpy) exceed this bundle limit. This is why the backend runs on a dedicated Python web service (Render, Railway, or Fly.io) while Vercel hosts the React frontend.
+
+### 6. Quick In-Browser Fix (Connect Backend Modal)
+You don't need to wait for a redeploy to test!
+1. On your live Vercel app, click the **"CONNECT BACKEND"** button in the red header banner.
+2. Paste your live backend URL (e.g. `https://your-backend.onrender.com`).
+3. Click **TEST PING** to verify your backend's health and model status live.
+4. Click **SAVE & CONNECT NOW** to immediately bind the URL in your browser.

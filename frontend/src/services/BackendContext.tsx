@@ -7,14 +7,18 @@ export interface BackendContextValue {
   isOnline: boolean;
   isChecking: boolean;
   isColdStarting: boolean;
+  isDemoMode: boolean;
   coldStartAttempt: number;
   lastChecked: Date | null;
   error: string | null;
   baseUrl: string;
   refreshKey: number;
+  isConnectModalOpen: boolean;
+  setIsConnectModalOpen: (open: boolean) => void;
   checkHealth: (force?: boolean) => Promise<boolean>;
   wakeUpBackend: () => Promise<boolean>;
   retryConnection: () => Promise<boolean>;
+  setDemoMode: (enabled: boolean) => void;
   triggerRefresh: () => void;
   setCustomBaseUrl: (url: string) => void;
   resetCustomBaseUrl: () => void;
@@ -26,6 +30,9 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [isColdStarting, setIsColdStarting] = useState<boolean>(false);
+  const [isDemoMode, setIsDemoModeState] = useState<boolean>(() =>
+    typeof api?.isDemoMode === 'function' ? api.isDemoMode() : false
+  );
   const [coldStartAttempt, setColdStartAttempt] = useState<number>(0);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,10 +40,23 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
     typeof api?.getBaseUrl === 'function' ? api.getBaseUrl() : 'http://127.0.0.1:8000'
   );
   const [refreshKey, setRefreshKey] = useState<number>(0);
+  const [isConnectModalOpen, setIsConnectModalOpen] = useState<boolean>(false);
 
-  // Guard against concurrent check execution
+  // Guard against concurrent check execution & stale closures
   const inProgressRef = useRef<boolean>(false);
   const coldStartTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const backoffTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const backoffAttemptRef = useRef<number>(0);
+  const isColdStartingRef = useRef<boolean>(isColdStarting);
+  const isDemoModeRef = useRef<boolean>(isDemoMode);
+
+  useEffect(() => {
+    isColdStartingRef.current = isColdStarting;
+  }, [isColdStarting]);
+
+  useEffect(() => {
+    isDemoModeRef.current = isDemoMode;
+  }, [isDemoMode]);
 
   const triggerRefresh = useCallback(() => {
     setRefreshKey((prev) => prev + 1);
@@ -44,7 +64,7 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   /**
    * Health probe:
-   * Only declares online if BOTH status is 'ready' and model_loaded is true.
+   * Declares online if status is 'ready' and model_loaded is true.
    */
   const checkHealth = useCallback(async (_force: boolean = false): Promise<boolean> => {
     if (inProgressRef.current) return false;
@@ -61,6 +81,11 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (ready) {
         setIsColdStarting(false);
         setColdStartAttempt(0);
+        backoffAttemptRef.current = 0;
+        if (backoffTimerRef.current) {
+          clearTimeout(backoffTimerRef.current);
+          backoffTimerRef.current = null;
+        }
       }
       return ready;
     } catch (err: any) {
@@ -73,6 +98,18 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       setLastChecked(new Date());
       setError(err.message || 'FastAPI backend is offline or unreachable.');
+
+      // Lightweight bounded exponential backoff (2s, 4s, 8s, 16s) when not in demo/manual wake-up
+      if (!isDemoModeRef.current && !isColdStartingRef.current && backoffAttemptRef.current < 4) {
+        const delayMs = Math.min(2000 * Math.pow(2, backoffAttemptRef.current), 16000);
+        backoffAttemptRef.current += 1;
+        if (backoffTimerRef.current) clearTimeout(backoffTimerRef.current);
+        backoffTimerRef.current = setTimeout(() => {
+          if (!isDemoModeRef.current && !isColdStartingRef.current) {
+            checkHealth();
+          }
+        }, delayMs);
+      }
       return false;
     } finally {
       setIsChecking(false);
@@ -80,11 +117,22 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, []);
 
+  const setDemoMode = useCallback((enabled: boolean) => {
+    api.setDemoMode(enabled);
+    setIsDemoModeState(enabled);
+    if (enabled) {
+      setError(null);
+      setIsColdStarting(false);
+    }
+    // Probe health & refresh UI
+    checkHealth(true).then(() => {
+      triggerRefresh();
+    });
+  }, [checkHealth, triggerRefresh]);
+
   /**
    * Controlled Cold-Start Wake Up Loop:
-   * Probes backend with up to 6 gentle attempts (spaced by 8 seconds, ~48s max).
-   * Automatically refreshes all active components upon success.
-   * Prevents runaway infinite retry loops.
+   * Probes backend with up to 5 gentle attempts (spaced by 8 seconds, ~40s max).
    */
   const wakeUpBackend = useCallback(async (): Promise<boolean> => {
     if (coldStartTimerRef.current) {
@@ -95,7 +143,6 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setIsColdStarting(true);
     setColdStartAttempt(1);
 
-    // Initial immediate probe
     const immediateSuccess = await checkHealth(true);
     if (immediateSuccess) {
       setIsColdStarting(false);
@@ -104,7 +151,6 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return true;
     }
 
-    // Graceful stepped polling (up to 5 subsequent attempts)
     const MAX_ATTEMPTS = 5;
     let currentAttempt = 1;
 
@@ -137,11 +183,6 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, [checkHealth, triggerRefresh]);
 
-  /**
-   * Retry Connection action:
-   * Rechecks health and if ready, triggers refresh on all subscribed pages.
-   * If backend is still sleeping, initiates cold-start wake sequence.
-   */
   const retryConnection = useCallback(async (): Promise<boolean> => {
     const isReady = await checkHealth(true);
     if (isReady) {
@@ -163,13 +204,11 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
     checkHealth(true);
   }, [checkHealth]);
 
-  // Initial check on mount
   useEffect(() => {
     checkHealth();
 
-    // Gentle heartbeat check every 30 seconds
     const interval = setInterval(() => {
-      if (!isColdStarting) {
+      if (!isColdStartingRef.current && !isDemoModeRef.current) {
         checkHealth();
       }
     }, 30000);
@@ -179,24 +218,33 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (coldStartTimerRef.current) {
         clearTimeout(coldStartTimerRef.current);
       }
+      if (backoffTimerRef.current) {
+        clearTimeout(backoffTimerRef.current);
+      }
     };
-  }, [checkHealth, isColdStarting]);
+  }, [checkHealth]);
 
-  const isOnline = Boolean(health?.status === 'ready' && health?.model_loaded === true);
+  const isOnline = Boolean(
+    (health?.status === 'ready' && health?.model_loaded === true) || isDemoMode
+  );
 
   const value: BackendContextValue = {
     health,
     isOnline,
     isChecking,
     isColdStarting,
+    isDemoMode,
     coldStartAttempt,
     lastChecked,
     error,
     baseUrl,
     refreshKey,
+    isConnectModalOpen,
+    setIsConnectModalOpen,
     checkHealth,
     wakeUpBackend,
     retryConnection,
+    setDemoMode,
     triggerRefresh,
     setCustomBaseUrl,
     resetCustomBaseUrl,
@@ -208,26 +256,23 @@ export const BackendProvider: React.FC<{ children: React.ReactNode }> = ({ child
 export const useBackend = (): BackendContextValue => {
   const context = useContext(BackendContext);
   if (!context) {
-    // Graceful fallback for standalone component testing
     return {
-      health: {
-        status: 'ready',
-        model_loaded: true,
-        model_version: 'NØX-MLP-v1',
-        threshold: 0.5,
-        device: 'cpu',
-      },
-      isOnline: true,
+      health: null,
+      isOnline: false,
       isChecking: false,
       isColdStarting: false,
+      isDemoMode: false,
       coldStartAttempt: 0,
-      lastChecked: new Date(),
-      error: null,
+      lastChecked: null,
+      error: 'BackendProvider not mounted',
       baseUrl: typeof api?.getBaseUrl === 'function' ? api.getBaseUrl() : 'http://127.0.0.1:8000',
       refreshKey: 0,
-      checkHealth: async () => true,
-      wakeUpBackend: async () => true,
-      retryConnection: async () => true,
+      isConnectModalOpen: false,
+      setIsConnectModalOpen: () => {},
+      checkHealth: async () => false,
+      wakeUpBackend: async () => false,
+      retryConnection: async () => false,
+      setDemoMode: () => {},
       triggerRefresh: () => {},
       setCustomBaseUrl: () => {},
       resetCustomBaseUrl: () => {},

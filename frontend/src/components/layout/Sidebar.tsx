@@ -126,7 +126,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <div className="flex justify-between text-muted">
               <span>DEVICE:</span>
               <span className="text-chrome uppercase">
-                {health?.device || 'CPU'}
+                {health?.device || 'N/A'}
               </span>
             </div>
             <div className="flex justify-between text-muted">

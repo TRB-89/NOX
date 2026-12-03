@@ -3,8 +3,10 @@ NØX - Health & Readiness Route
 Provides server readiness, model status, and runtime environment telemetry.
 """
 
-from fastapi import APIRouter, Request
+from typing import Dict, Any
+from fastapi import APIRouter, Request, Query, HTTPException, status
 from backend.api.schemas.detection_schema import HealthResponseSchema
+from backend.services.telemetry_service import collect_system_telemetry
 
 router = APIRouter(prefix="/api", tags=["System Health"])
 
@@ -15,7 +17,10 @@ router = APIRouter(prefix="/api", tags=["System Health"])
     summary="System Health & Model Readiness",
     description="Returns the operational state of the backend and whether neural network weights are loaded.",
 )
-async def get_health(request: Request) -> HealthResponseSchema:
+async def get_health(
+    request: Request,
+    require_ready: bool = Query(False, description="If true, returns HTTP 503 when model is not ready"),
+) -> HealthResponseSchema:
     """Returns application readiness, model version, and computation device."""
     model_service = getattr(request.app.state, "model_service", None)
 
@@ -36,6 +41,12 @@ async def get_health(request: Request) -> HealthResponseSchema:
             device=info["device"],
         )
 
+    if require_ready:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Neural detection model is uninitialized.",
+        )
+
     return HealthResponseSchema(
         status="uninitialized",
         model_loaded=False,
@@ -43,3 +54,15 @@ async def get_health(request: Request) -> HealthResponseSchema:
         threshold=None,
         device=None,
     )
+
+
+@router.get(
+    "/system/telemetry",
+    summary="Real-Time Host & IDS Engine Telemetry",
+    description="Returns measured OS-level CPU, RAM, disk, uptime, GPU, and IDS engine status.",
+)
+async def get_system_telemetry(request: Request) -> Dict[str, Any]:
+    """Collects live host and neural IDS engine telemetry."""
+    model_service = getattr(request.app.state, "model_service", None)
+    event_dao = getattr(request.app.state, "event_dao", None)
+    return collect_system_telemetry(model_service=model_service, event_dao=event_dao)
